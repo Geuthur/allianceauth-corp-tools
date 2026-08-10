@@ -2,9 +2,27 @@ import { DateToFields, StrIntToFields, StrToFields } from "../Modals/ModalFields
 import CharacterContractModalTable from "./CharacterContractModalTable";
 import { Button, Modal } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
+import { components } from "../../api/CtApi";
+import { postContractItemsRefresh } from "../../api/character";
+import { useMutation } from "@tanstack/react-query";
 
-function CharacterContractModal({ data, shown, setShown }: any) {
+function CharacterContractModal({
+  data,
+  shown,
+  setShown,
+  characterID,
+}: {
+  data: components["schemas"]["CharacterContract"] | null;
+  shown: boolean;
+  setShown: (show: boolean) => void;
+  characterID: number;
+}) {
   const { t } = useTranslation();
+
+  const { mutate: repullItems, isPending } = useMutation({
+    mutationFn: (contractId: number) => postContractItemsRefresh(characterID, contractId),
+  });
+
   return (
     <Modal
       show={shown}
@@ -14,17 +32,17 @@ function CharacterContractModal({ data, shown, setShown }: any) {
       }}
     >
       <Modal.Header closeButton>
-        <Modal.Title>Contract Detail</Modal.Title>
+        <Modal.Title>{t("Contract Detail")}</Modal.Title>
       </Modal.Header>
       <Modal.Body>
         <table className="table">
-          <StrToFields strValue={data?.issuer} text={"From:"} />
-          <StrToFields strValue={data?.assignee} text={"To:"} />
+          <StrToFields strValue={data?.issuer} text={t("From:")} />
+          <StrToFields strValue={data?.assignee} text={t("To:")} />
           <StrToFields
             strValue={data?.acceptor === data?.assignee ? null : data?.acceptor}
-            text={"Acceptor:"}
+            text={t("Acceptor:")}
           />
-          <StrToFields strValue={data?.availability} text={t("Availability")} />
+          <StrToFields strValue={data?.availbility} text={t("Availability")} />
           <StrToFields strValue={data?.status} text={t("Status")} />
           {data?.start_location ? (
             <StrToFields strValue={data?.start_location.name} text={t("Start Location")} />
@@ -39,7 +57,7 @@ function CharacterContractModal({ data, shown, setShown }: any) {
           <DateToFields dateStrValue={data?.date_issued} text={t("Issued")} />
           <DateToFields dateStrValue={data?.date_accepted} text={t("Accepted")} />
           <DateToFields dateStrValue={data?.date_completed} text={t("Completed")} />
-          <DateToFields dateStrValue={data?.date_expired} text={"Expiry"} />
+          <DateToFields dateStrValue={data?.date_expired} text={t("Expiry")} />
           <StrIntToFields strValue={data?.price} text={t("Price")} valuePre={"$"} />
           <StrIntToFields strValue={data?.collateral} text={t("Collateral")} valuePre={"$"} />
           <StrIntToFields strValue={data?.reward} text={t("Reward")} valuePre={"$"} />
@@ -49,12 +67,24 @@ function CharacterContractModal({ data, shown, setShown }: any) {
           <StrToFields strValue={data?.title} text={t("Description")} />
         </table>
 
+        <div className="d-flex justify-content-end mb-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={isPending || !data?.contract}
+            onClick={() => data?.contract && repullItems(data.contract)}
+          >
+            <i className={`fa-solid fa-arrows-rotate me-1 ${isPending ? "fa-spin" : ""}`}></i>
+            {t("Repull Items")}
+          </Button>
+        </div>
+
         <CharacterContractModalTable
-          data={data?.items?.filter((item: any) => item.is_included)}
+          data={data?.items?.filter((item) => item.is_included)}
           header={t("Items Received")}
         />
         <CharacterContractModalTable
-          data={data?.items?.filter((item: any) => !item.is_included)}
+          data={data?.items?.filter((item) => !item.is_included)}
           header={t("Items Wanted")}
         />
       </Modal.Body>

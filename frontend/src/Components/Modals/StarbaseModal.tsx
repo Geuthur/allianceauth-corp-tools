@@ -7,8 +7,17 @@ import { loadStarbaseFit } from "../../api/corporation";
 import { TypeIcon } from "../EveImages/EveImages";
 import styles from "../../Pages/Glance/AtAGlance.module.css";
 import StarbaseModalFuelTable from "./StarbaseModalFuelTable";
+import { Starbase } from "./StarbaseTypes";
 
-function StarbaseModal({ starbase, showModal, setShowModal }: any) {
+function StarbaseModal({
+  starbase,
+  showModal,
+  setShowModal,
+}: {
+  starbase: Starbase;
+  showModal: boolean;
+  setShowModal: (show: boolean) => void;
+}) {
   const { t } = useTranslation();
   const { data, isFetching } = useQuery({
     queryKey: ["starbase", starbase.starbase_id],
@@ -38,12 +47,12 @@ function StarbaseModal({ starbase, showModal, setShowModal }: any) {
           <DateToFields dateStrValue={starbase?.reinforced_until} text={t("Reinforced Till")} />
           <DateToFields dateStrValue={starbase?.unanchor_at} text={t("Unanchoring AT")} />
           <StrToFields strValue={starbase?.moon?.name} text={t("Moon")} />
-          <StrToFields strValue={starbase?.anchor} text={"Anchoring Permissions:"} />
-          <StrToFields strValue={starbase?.online} text={"Onlining Permissions:"} />
-          <StrToFields strValue={starbase?.offline} text={"Offlining Permissions:"} />
-          <StrToFields strValue={starbase?.unanchor} text={"UnAnchoring Permissions:"} />
-          <StrToFields strValue={starbase?.fuel_bay_take} text={"Fuel Take Permissions:"} />
-          <StrToFields strValue={starbase?.fuel_bay_view} text={"Fuel View Permissions:"} />
+          <StrToFields strValue={starbase?.anchor} text={t("Anchoring Permissions:")} />
+          <StrToFields strValue={starbase?.online} text={t("Onlining Permissions:")} />
+          <StrToFields strValue={starbase?.offline} text={t("Offlining Permissions:")} />
+          <StrToFields strValue={starbase?.unanchor} text={t("UnAnchoring Permissions:")} />
+          <StrToFields strValue={starbase?.fuel_bay_take} text={t("Fuel Take Permissions:")} />
+          <StrToFields strValue={starbase?.fuel_bay_view} text={t("Fuel View Permissions:")} />
         </table>
 
         <StarbaseModalFuelTable data={data?.fuel} isFetching={isFetching} header={t("Fuel Bays")} />

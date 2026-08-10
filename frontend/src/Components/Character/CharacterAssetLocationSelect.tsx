@@ -1,25 +1,16 @@
 import { loadAssetLocations } from "../../api/character";
 import { useQuery } from "@tanstack/react-query";
-import Select from "react-select";
+import Select, { StylesConfig } from "react-select";
+import { bootstrapSelectStyles, SelectOption } from "../Helpers/reactSelectTheme";
 
-const colourStyles = {
-  option: (styles: any) => {
-    return {
-      ...styles,
-      color: "black",
-    };
-  },
-  menu: (base: any) => ({ ...base, zIndex: 9999 }),
-  menuList: (base: any) => ({ ...base, zIndex: 9999 }),
-  menuPortal: (base: any) => ({ ...base, zIndex: 9999 }),
-};
+const colourStyles = bootstrapSelectStyles as StylesConfig<SelectOption>;
 
 const CharacterAssetLocationSelect = ({
   characterID,
   setLocation,
 }: {
   characterID: number;
-  setLocation: any;
+  setLocation: (value: number) => void;
 }) => {
   const { isLoading, data } = useQuery({
     queryKey: ["asset_loc", characterID],
@@ -28,11 +19,11 @@ const CharacterAssetLocationSelect = ({
   });
 
   return (
-    <Select
+    <Select<SelectOption>
       isLoading={isLoading}
       styles={colourStyles}
       options={data}
-      onChange={(e: any) => setLocation(e.value)}
+      onChange={(e) => e && setLocation(Number(e.value))}
     />
   );
 };

@@ -1,53 +1,54 @@
 {
-  "_@app-libs-DFEpFFOz.js": {
-    "file": "assets/@app-libs-DFEpFFOz.js",
+  "_@app-libs-DIJV9c2g.js": {
+    "file": "assets/@app-libs-DIJV9c2g.js",
     "name": "@app-libs",
     "imports": [
-      "_@bootstrap-libs-ImuiW0wy.js"
+      "_rolldown-runtime-QTnfLwEv.js"
     ]
   },
-  "_@bootstrap-libs-ImuiW0wy.js": {
-    "file": "assets/@bootstrap-libs-ImuiW0wy.js",
-    "name": "@bootstrap-libs"
+  "_@bootstrap-libs-DrlPb3NK.js": {
+    "file": "assets/@bootstrap-libs-DrlPb3NK.js",
+    "name": "@bootstrap-libs",
+    "imports": [
+      "_rolldown-runtime-QTnfLwEv.js",
+      "_@app-libs-DIJV9c2g.js"
+    ]
   },
-  "_@lang-libs-Dsi3yCx2.js": {
-    "file": "assets/@lang-libs-Dsi3yCx2.js",
+  "_@lang-libs-l1_7Iw72.js": {
+    "file": "assets/@lang-libs-l1_7Iw72.js",
     "name": "@lang-libs",
     "imports": [
-      "_@bootstrap-libs-ImuiW0wy.js"
-    ],
-    "dynamicImports": [
-      "_browser-ponyfill-BOOJORMJ.js"
+      "_rolldown-runtime-QTnfLwEv.js",
+      "_@app-libs-DIJV9c2g.js"
     ]
   },
-  "_@react-libs-DY9EJBm1.js": {
-    "file": "assets/@react-libs-DY9EJBm1.js",
+  "_@react-libs-Dhmt5BkD.js": {
+    "file": "assets/@react-libs-Dhmt5BkD.js",
     "name": "@react-libs",
     "imports": [
-      "_@bootstrap-libs-ImuiW0wy.js"
+      "_rolldown-runtime-QTnfLwEv.js",
+      "_@app-libs-DIJV9c2g.js",
+      "_@bootstrap-libs-DrlPb3NK.js"
     ]
   },
-  "_browser-ponyfill-BOOJORMJ.js": {
-    "file": "assets/browser-ponyfill-BOOJORMJ.js",
-    "name": "browser-ponyfill",
-    "isDynamicEntry": true,
-    "imports": [
-      "_@bootstrap-libs-ImuiW0wy.js"
-    ]
+  "_rolldown-runtime-QTnfLwEv.js": {
+    "file": "assets/rolldown-runtime-QTnfLwEv.js",
+    "name": "rolldown-runtime"
   },
   "index.html": {
-    "file": "assets/index-ComGQmSB.js",
+    "file": "assets/index-w8vzaYpr.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_@bootstrap-libs-ImuiW0wy.js",
-      "_@react-libs-DY9EJBm1.js",
-      "_@app-libs-DFEpFFOz.js",
-      "_@lang-libs-Dsi3yCx2.js"
+      "_rolldown-runtime-QTnfLwEv.js",
+      "_@app-libs-DIJV9c2g.js",
+      "_@bootstrap-libs-DrlPb3NK.js",
+      "_@lang-libs-l1_7Iw72.js",
+      "_@react-libs-Dhmt5BkD.js"
     ],
     "css": [
-      "static/corptools/bs5/static/css/index-BaaDWewh.css"
+      "static/corptools/bs5/static/css/index-DXnj7DNF.css"
     ],
     "assets": [
       "static/corptools/bs5/static/img/omega_128-B8POqXI6.png",

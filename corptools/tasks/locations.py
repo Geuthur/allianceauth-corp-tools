@@ -1,14 +1,11 @@
 # Standard Library
 import datetime
-import json
-from datetime import timezone as tz
 
 # Third Party
 from celery import shared_task
 
 # Django
 from django.core.cache import cache
-from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import timezone
 
 # Alliance Auth
@@ -23,10 +20,16 @@ from ..models import (
     Contract,
     CorpAsset,
     CorporateContract,
+    CorporationAudit,
     EveLocation,
     JumpClone,
 )
-from ..task_helpers.update_tasks import fetch_location_name
+from ..task_helpers.update_tasks import (
+    LocationUnresolvable,
+    fetch_location_name,
+    resolve_location,
+    untried_characters,
+)
 from .utils import (
     esi_error_retry,
     get_error_count_flag,
@@ -34,83 +37,33 @@ from .utils import (
     rate_limited_task,
 )
 
-TZ_STRING = "%Y-%m-%dT%H:%M:%SZ"
-
-
 logger = get_extension_logger(__name__)
 
 # Bulk Updates
 
 
-def build_location_cache_tag(location_id):
-    return f"loc_id_{location_id}"
+# Whole-location cooloff: distinct from the per-(location, character)
+# cooloff in task_helpers/update_tasks.py (used by resolve_location). This
+# tracks "no untried characters are left for this location at all", which is
+# only meaningful here where we have a whole candidate list to iterate -
+# resolve_location's single-character callers have no equivalent concept.
+LOCATION_COOLOFF_DAYS = 7
 
 
-def build_location_cooloff_cache_tag(location_id):
+def _location_cooloff_cache_tag(location_id):
     return f"cooldown_loc_id_{location_id}"
 
 
 def get_location_cooloff(location_id):
-    return cache.get(build_location_cooloff_cache_tag(location_id), False)
+    return cache.get(_location_cooloff_cache_tag(location_id), False)
 
 
 def set_location_cooloff(location_id):
-    # timeout for 7 days
-    return cache.set(build_location_cooloff_cache_tag(location_id), True, (60 * 60 * 24 * 7))
-
-
-def build_location_char_cooloff_cache_tag(location_id, char_id):
-    return f"cooldown_loc_id_{location_id}_char_id_{char_id}"
-
-
-def get_location_char_cooloff(location_id, char_id):
-    return cache.get(build_location_char_cooloff_cache_tag(location_id, char_id), False)
-
-
-def set_location_char_cooloff(location_id, char_id):
-    # timeout for 7 days
-    return cache.set(build_location_char_cooloff_cache_tag(location_id, char_id), True, (60 * 60 * 24 * 7))
-
-
-def location_get(location_id):
-    cache_tag = build_location_cache_tag(location_id)
-    data = json.loads(cache.get(cache_tag, '{"date":false, "characters":[]}'))
-    if data.get('date') is not False:
-        try:
-            data['date'] = datetime.datetime.strptime(
-                data.get('date'), TZ_STRING).replace(tzinfo=tz.utc)
-        except Exception:
-            data['date'] = datetime.datetime.min.replace(tzinfo=tz.utc)
-    return data
-
-
-CACHE_TIMEOUT = 60*60*24*30
-
-
-def location_set(location_id, character_id):
-    cache_tag = build_location_cache_tag(location_id)
-    date = timezone.now() - datetime.timedelta(days=7)
-    data = location_get(location_id)
-    if data.get('date') is not False:
-        if data.get('date') > date:
-            data.get('characters').append(character_id)
-            cache.set(cache_tag, json.dumps(
-                data, cls=DjangoJSONEncoder), CACHE_TIMEOUT)
-            return True
-        else:
-            data['date'] = timezone.now().strftime(TZ_STRING)
-            data['characters'] = [character_id]
-            cache.set(cache_tag, json.dumps(
-                data, cls=DjangoJSONEncoder), CACHE_TIMEOUT)
-
-    if character_id not in data.get('characters'):
-        data.get('characters').append(character_id)
-        data['date'] = timezone.now().strftime(TZ_STRING)
-        cache.set(cache_tag, json.dumps(
-            data, cls=DjangoJSONEncoder), CACHE_TIMEOUT)
-        return True
-
-    return False
+    return cache.set(
+        _location_cooloff_cache_tag(location_id),
+        True,
+        (60 * 60 * 24 * LOCATION_COOLOFF_DAYS)
+    )
 
 
 @shared_task(
@@ -121,7 +74,8 @@ def location_set(location_id, character_id):
 )
 @esi_error_retry
 def update_citadel_names(self):
-    citadels = EveLocation.objects.filter(location_id__gte=64000000)
+    citadels = EveLocation.objects.filter(
+        location_id__gte=64000000, managed=False)
     for c in citadels:
         update_location.apply_async(
             args=[c.location_id],
@@ -131,10 +85,6 @@ def update_citadel_names(self):
 
 
 def get_character_lists(location_id):
-    cached_data = location_get(location_id)
-
-    date = timezone.now() - datetime.timedelta(days=7)
-
     asset = CharacterAsset.objects.filter(
         location_id=location_id).select_related('character__character')
     clone = Clone.objects.filter(
@@ -144,18 +94,6 @@ def get_character_lists(location_id):
     marketorder = CharacterMarketOrder.objects.filter(
         location_id=location_id).select_related('character__character')
 
-    if cached_data.get('date') is not False:
-        if cached_data.get('date') > date:
-            asset = asset.exclude(
-                character__character__character_id__in=cached_data.get('characters'))
-            clone = clone.exclude(
-                character__character__character_id__in=cached_data.get('characters'))
-            jumpclone = jumpclone.exclude(
-                character__character__character_id__in=cached_data.get('characters'))
-            marketorder = marketorder.exclude(
-                character__character__character_id__in=cached_data.get('characters'))
-
-    # location_flag = None
     char_ids = []
 
     if asset.exists():
@@ -169,7 +107,7 @@ def get_character_lists(location_id):
         char_ids += list(marketorder.values_list(
             'character__character__character_id', flat=True))
 
-    return set(char_ids)
+    return untried_characters(location_id, set(char_ids))
 
 
 def update_missing_locations(location_id):
@@ -244,7 +182,11 @@ def update_location(self, location_id, character_ids=None, force_citadel=False):
         # self.retry(countdown=300)
 
     if location_id < 64000000:
-        location = fetch_location_name(location_id, None, 0, update=True)
+        try:
+            location = fetch_location_name(location_id, None, 0, update=True)
+        except LocationUnresolvable:
+            set_location_cooloff(location_id)
+            return f"CT LOCATIONS: Location_id: {location_id} unresolvable, cooling off"
         if location is not None:
             location.save()
             return update_missing_locations(location_id)
@@ -259,16 +201,12 @@ def update_location(self, location_id, character_ids=None, force_citadel=False):
         return f"CT LOCATIONS: No more Characters for Location_id: {location_id} cooling off for a while"
 
     for c_id in char_ids:
-        if not get_location_char_cooloff(location_id, c_id):
-            location = fetch_location_name(location_id, None, c_id)
-            if location is not None:
-                location.save()
-                return update_missing_locations(location_id)
-            else:
-                set_location_char_cooloff(location_id, c_id)
-                location_set(location_id, c_id)
-                if get_error_count_flag():
-                    self.retry(countdown=300)
+        location = resolve_location(location_id, c_id)
+        if location is not None:
+            location.save()
+            return update_missing_locations(location_id)
+        if get_error_count_flag():
+            self.retry(countdown=300)
 
     set_location_cooloff(location_id)
     return f"CT LOCATIONS: No more Characters for Location_id: {location_id} cooling off for a while"
@@ -280,7 +218,10 @@ def update_location(self, location_id, character_ids=None, force_citadel=False):
     name="corptools.tasks.update_all_locations"
 )
 @no_fail_chain
-def update_all_locations(self, character_filter=None, force_citadels=False, update_all=False, chain=[]):
+def update_all_locations(
+    self, character_filter=None, corp_filter=None, force_citadels=False,
+    update_all=False, chain=[]
+):
     location_flags = [
         'Deliveries',
         'Hangar',
@@ -290,11 +231,28 @@ def update_all_locations(self, character_filter=None, force_citadels=False, upda
     expire = timezone.now() - datetime.timedelta(days=30)  # 1 week refresh
 
     asset_tops = CharacterAsset.objects.all().values_list("item_id", flat=True)
-    char_filter = CharacterAudit.objects.all()
 
-    if character_filter:
-        char_filter = char_filter.filter(
+    # character_filter/corp_filter are independent scopes. A per-character
+    # call (character_filter=[id]) should only touch that character's
+    # locations, not every corp's - and vice versa. Only a bare call with
+    # neither filter set (a full sweep) should touch everything.
+    if character_filter is not None:
+        char_filter = CharacterAudit.objects.filter(
             character__character_id__in=character_filter)
+    elif corp_filter is None:
+        char_filter = CharacterAudit.objects.all()
+    else:
+        char_filter = CharacterAudit.objects.none()
+
+    corp_asset_tops = CorpAsset.objects.all().values_list("item_id", flat=True)
+
+    if corp_filter is not None:
+        corp_audit_filter = CorporationAudit.objects.filter(
+            corporation__corporation_id__in=corp_filter)
+    elif character_filter is None:
+        corp_audit_filter = CorporationAudit.objects.all()
+    else:
+        corp_audit_filter = CorporationAudit.objects.none()
 
     queryset1 = list(
         CharacterAsset.objects.filter(
@@ -363,10 +321,52 @@ def update_all_locations(self, character_filter=None, force_citadels=False, upda
     )
     logger.debug(f"CT LOCATIONS: {character_filter} Contract {queryset8}")
 
+    # Same "only locations actually in use" filtering as the character-asset
+    # queries above (queryset1/queryset5), just scoped to CorpAsset/
+    # CorporateContract instead of doing this inline in corp_update_assets.
+    queryset9 = list(
+        CorpAsset.objects.filter(
+            location_flag__in=location_flags,
+            location_name=None,
+            corporation__in=corp_audit_filter
+        ).exclude(
+            location_id__in=corp_asset_tops
+        ).values_list('location_id', flat=True)
+    )
+
+    queryset10 = list(
+        CorpAsset.objects.filter(
+            location_flag='AssetSafety',
+            location_name=None,
+            corporation__in=corp_audit_filter
+        ).values_list('location_id', flat=True)
+    )
+    logger.debug(
+        f"CT LOCATIONS: {corp_filter} CorpAssets {queryset9 + queryset10}")
+
+    queryset11 = list(
+        CorporateContract.objects.filter(
+            start_location_name=None,
+            start_location_id__isnull=False,
+            corporation__in=corp_audit_filter
+        ).values_list('start_location_id', flat=True)
+    )
+    logger.debug(f"CT LOCATIONS: {corp_filter} CorporateContract {queryset11}")
+
+    queryset12 = list(
+        CorporateContract.objects.filter(
+            end_location_name=None,
+            end_location_id__isnull=False,
+            corporation__in=corp_audit_filter
+        ).values_list('end_location_id', flat=True)
+    )
+    logger.debug(f"CT LOCATIONS: {corp_filter} CorporateContract {queryset12}")
+
     all_locations = set(
         queryset1 + queryset3 + queryset8 +
         queryset4 + queryset5 + queryset6 +
-        queryset7
+        queryset7 + queryset9 + queryset10 +
+        queryset11 + queryset12
     )
     logger.debug(
         f"CT LOCATIONS: {character_filter} all_locations {all_locations}")
@@ -380,7 +380,7 @@ def update_all_locations(self, character_filter=None, force_citadels=False, upda
         )
 
         jump_clones_all = list(
-            Clone.objects.all().values_list(
+            JumpClone.objects.all().values_list(
                 'location_id',
                 flat=True
             )
@@ -393,11 +393,18 @@ def update_all_locations(self, character_filter=None, force_citadels=False, upda
             )
         )
 
+        corp_asset_all = list(
+            CorpAsset.objects.all().values_list(
+                'location_id',
+                flat=True
+            )
+        )
+
         queryset2 = list(
             EveLocation.objects.filter(
                 last_update__lte=expire,
                 location_id__in=set(
-                    clones_all + jump_clones_all + asset_all
+                    clones_all + jump_clones_all + asset_all + corp_asset_all
                 )
             ).values_list('location_id', flat=True)
         )

@@ -118,6 +118,11 @@ class Contract(models.Model):
 
     @staticmethod
     def build_pk(char, cont):
+        # KNOWN ISSUE: naive concatenation with no separator between two
+        # integers is collision-prone - e.g. char=1, cont=23 and char=12,
+        # cont=3 both produce "123". A collision would make bulk_create
+        # (ignore_conflicts=True) silently drop a real contract for a
+        # different character.
         return f"{char}{cont}"
 
     class Meta:
@@ -143,7 +148,9 @@ class Contract(models.Model):
             days_to_complete=esi_model.days_to_complete,
             end_location_id=esi_model.end_location_id,
             for_corporation=esi_model.for_corporation,
+            issuer_corporation_id=esi_model.issuer_corporation_id,
             issuer_corporation_name_id=esi_model.issuer_corporation_id,
+            issuer_id=esi_model.issuer_id,
             issuer_name_id=esi_model.issuer_id,
             price=esi_model.price,
             reward=esi_model.reward,
@@ -260,6 +267,12 @@ class CorporateContract(models.Model):
 
     @staticmethod
     def build_pk(corp, cont):
+        # KNOWN ISSUE: same collision risk as Contract.build_pk above - see
+        # that comment. unique_together below is the real uniqueness
+        # constraint; this hand-rolled string PK is redundant and a
+        # collision would silently drop a real contract via
+        # bulk_create(ignore_conflicts=True). Left alone for now since
+        # fixing it properly requires a migration.
         return f"{corp}{cont}"
 
     class Meta:
@@ -286,7 +299,9 @@ class CorporateContract(models.Model):
             days_to_complete=esi_model.days_to_complete,
             end_location_id=esi_model.end_location_id,
             for_corporation=esi_model.for_corporation,
+            issuer_corporation_id=esi_model.issuer_corporation_id,
             issuer_corporation_name_id=esi_model.issuer_corporation_id,
+            issuer_id=esi_model.issuer_id,
             issuer_name_id=esi_model.issuer_id,
             price=esi_model.price,
             reward=esi_model.reward,

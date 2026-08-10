@@ -5,7 +5,7 @@ import { getCharacterClones } from "../../api/character";
 import { createColumnHelper } from "@tanstack/react-table";
 import { Button, Modal, Table } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import React from "react";
 
@@ -13,7 +13,9 @@ const CharacterClones = () => {
   const { t } = useTranslation();
   const { characterID } = useParams();
   const [openModal, setOpenModal] = React.useState(false);
-  const [modalData, setModalData] = React.useState(null as any);
+  const [modalData, setModalData] = React.useState<components["schemas"]["CharacterClone"] | null>(
+    null,
+  );
 
   const { data, isFetching } = useQuery({
     queryKey: ["clones", characterID],
@@ -59,12 +61,10 @@ const CharacterClones = () => {
                       </tr>
                       <tr className="align-items-center">
                         <td colSpan={2} style={{ verticalAlign: "middle" }}>
-                          <div className="d-flex justify-content-end align-items-center">
+                          <div className="d-flex flex-wrap justify-content-end align-items-center">
                             {d.implants?.length ? (
                               d.implants.map((imp) => {
-                                return (
-                                  <TypeIcon textContent={imp.name} type_id={imp.id} size={32} />
-                                );
+                                return <TypeIcon type_id={imp.id} size={32} />;
                               })
                             ) : (
                               <>
@@ -116,11 +116,11 @@ const CharacterClones = () => {
             <div>
               <Table striped style={{ marginBottom: 0 }}>
                 <tbody>
-                  {modalData?.implants.map((imp: any) => {
+                  {modalData?.implants?.map((imp) => {
                     return (
                       <tr key={imp.name}>
                         <td className="text-end">
-                          <TypeIcon textContent={imp.name} type_id={imp.id} size={32} />
+                          <TypeIcon type_id={imp.id} size={32} />
                         </td>
                         <td className="text-start">{imp.name}</td>
                       </tr>

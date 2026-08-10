@@ -1,4 +1,5 @@
 import AccountList from "./Pages/Char/AccountList";
+import CharacterActivityMap from "./Pages/Char/ActivityMap";
 import CharacterAssetGroups from "./Pages/Char/AssetsGroups";
 import CharacterAssets from "./Pages/Char/AssetsList";
 import CharacterAudit from "./Pages/Char/Audit";
@@ -9,6 +10,8 @@ import CharacterDoctrine from "./Pages/Char/Doctrines";
 import CharacterFitCheck from "./Pages/Char/FitCheck";
 import CharacterLP from "./Pages/Char/LoyaltyPoints";
 import CharacterMail from "./Pages/Char/Mail";
+import CharacterMercenaryDens from "./Pages/Char/MercenaryDens";
+import CharacterMercenaryTacticalOperations from "./Pages/Char/MercenaryTacticalOperations";
 import Market from "./Pages/Char/Market";
 import CharacterNotifications from "./Pages/Char/Notifications";
 import CharacterOverview from "./Pages/Char/Overview";
@@ -26,17 +29,18 @@ import en from "javascript-time-ago/locale/en";
 import React from "react";
 import { Card } from "react-bootstrap";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Navigate, Route, BrowserRouter as Router, Routes } from "react-router-dom";
-import { NuqsAdapter } from "nuqs/adapters/react-router";
+import { Navigate, Route, BrowserRouter as Router, Routes } from "react-router";
+import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 
 import i18n from "i18next";
-import { initReactI18next } from "react-i18next";
+import { initReactI18next, useTranslation } from "react-i18next";
 import Backend from "i18next-http-backend";
 import LanguageDetector from "i18next-browser-languagedetector";
 import CharacterWalletActivity from "./Pages/Char/WalletActivity";
 import CharacterMiningLedger from "./Pages/Char/MiningLedger";
 import { ErrorLoader } from "./Components/Loaders/loaders";
 import Bridges from "./Pages/Corp/Bridges";
+import CorporationActivityMap from "./Pages/Corp/ActivityMap";
 import CorporationAssetGroups from "./Pages/Corp/AssetsGroups";
 import CorporationAssets from "./Pages/Corp/AssetsList";
 import CorporationWallets from "./Pages/Corp/Wallet";
@@ -45,7 +49,10 @@ import CorporationStatus from "./Pages/Corp/Status";
 import CorporationStarbases from "./Pages/Corp/Starbases";
 import CorporationMiningLedger from "./Pages/Corp/MiningLedger";
 import CorporationSovereigntyHubs from "./Pages/Corp/SovereigntyHubs";
+import CorporationSovereigntyMap from "./Pages/Corp/SovereigntyMap";
 import Dens from "./Pages/Corp/Dens";
+import DashAudit from "./Pages/Dash/Audit";
+import DashSovereigntyMap from "./Pages/Dash/SovereigntyMap";
 
 TimeAgo.addDefaultLocale(en);
 
@@ -82,6 +89,7 @@ i18n
   });
 
 function App() {
+  const { t } = useTranslation();
   return (
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
@@ -94,8 +102,14 @@ function App() {
                 <Route path="account/status" element={<CharacterStatus />} />
                 <Route path="account/assets" element={<CharacterAssetGroups />} />
                 <Route path="account/listassets" element={<CharacterAssets />} />
+                <Route path="account/activitymap" element={<CharacterActivityMap />} />
                 <Route path="account/pubdata" element={<CharacterPubData />} />
                 <Route path="account/clones" element={<CharacterClones />} />
+                <Route path="account/mercenarydens" element={<CharacterMercenaryDens />} />
+                <Route
+                  path="account/mercenarytacticaloperations"
+                  element={<CharacterMercenaryTacticalOperations />}
+                />
                 <Route path="account/roles" element={<CharacterRoles />} />
                 <Route path="account/wallet" element={<CharacterWallet />} />
                 <Route path="account/mail" element={<CharacterMail />} />
@@ -114,7 +128,9 @@ function App() {
                   path="account/standings"
                   element={
                     <Card>
-                      <Card.Body className="text-center">This is account/standings.</Card.Body>
+                      <Card.Body className="text-center">
+                        {t("This is account/standings.")}
+                      </Card.Body>
                     </Card>
                   }
                 />
@@ -123,8 +139,8 @@ function App() {
                   path="*"
                   element={
                     <ErrorLoader
-                      title="Error 404"
-                      message="This is not the path you are looking for! Page not found."
+                      title={t("Error 404")}
+                      message={t("This is not the path you are looking for! Page not found.")}
                     />
                   }
                 />
@@ -138,18 +154,33 @@ function App() {
                 <Route path="wallets" element={<CorporationWallets />} />
                 <Route path="assetgroup" element={<CorporationAssetGroups />} />
                 <Route path="assetlist" element={<CorporationAssets />} />
+                <Route path="activitymap" element={<CorporationActivityMap />} />
                 <Route path="pocos" element={<CorporationPocos />} />
                 <Route path="starbases" element={<CorporationStarbases />} />
                 <Route path="bridges" element={<Bridges />} />
                 <Route path="dens" element={<Dens />} />
                 <Route path="sovhubs" element={<CorporationSovereigntyHubs />} />
+                <Route path="sovmap" element={<CorporationSovereigntyMap />} />
                 {/* <Route path="fuel" element={<Bridges />} /> */}
                 <Route
                   path="*"
                   element={
                     <ErrorLoader
-                      title="Error 404"
-                      message="This is not the path you are looking for! Page not found."
+                      title={t("Error 404")}
+                      message={t("This is not the path you are looking for! Page not found.")}
+                    />
+                  }
+                />
+              </Route>
+              <Route path="audit/r/dash/" element={<DashAudit />}>
+                <Route index element={<Navigate to="sovmap" replace />} />
+                <Route path="sovmap" element={<DashSovereigntyMap />} />
+                <Route
+                  path="*"
+                  element={
+                    <ErrorLoader
+                      title={t("Error 404")}
+                      message={t("This is not the path you are looking for! Page not found.")}
                     />
                   }
                 />

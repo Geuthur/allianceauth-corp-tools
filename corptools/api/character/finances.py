@@ -200,7 +200,8 @@ class FinancesApiEndpoints:
             if not (request.user.has_perm("corptools.global_corp_manager")
                     or request.user.has_perm("corptools.state_corp_manager")
                     or request.user.has_perm("corptools.alliance_corp_manager")
-                    or request.user.has_perm("corptools.own_corp_manager")):
+                    or request.user.has_perm("corptools.own_corp_manager")
+                    or request.user.has_perm("corptools.show_if_director")):
                 return 403, _("Permission Denied")
 
             err, main, characters = resolve_character(request, character_id)
@@ -304,8 +305,8 @@ class FinancesApiEndpoints:
                     "acceptor": c.acceptor_name.name if c.acceptor_id else None,
                     "assignee": c.assignee_name.name if c.assignee_id else None,
                     "contract": c.contract_id,
-                    "issuer": c.issuer_name.name,
-                    "issuer_corporation_id": c.issuer_corporation_name.name,
+                    "issuer": c.issuer_name.name if c.issuer_id else None,
+                    "issuer_corporation": c.issuer_corporation_name.name if c.issuer_corporation_id else None,
                     "days_to_complete": c.days_to_complete,
                     "collateral": c.collateral or 0,
                     "buyout": c.buyout or 0,

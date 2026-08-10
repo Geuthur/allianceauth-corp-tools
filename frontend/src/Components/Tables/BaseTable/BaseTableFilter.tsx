@@ -1,20 +1,12 @@
 import Styles from "./BaseTableFilter.module.css";
-import { Column, Table as ReactTable, Row } from "@tanstack/react-table";
+import { Column, Table as ReactTable } from "@tanstack/react-table";
 import { Button, Dropdown, Form, OverlayTrigger, Popover } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
 
 const isHTML = RegExp.prototype.test.bind(/(<([^>]+)>)/i);
 
-const isDate = (str: string) => {
-  const dateCheck = Date.parse(str);
-  return !isNaN(dateCheck);
-};
-export const NameObjectArrayFilterFn = (row: Row<any>, columnId: string, filterValue: any) => {
-  const data: any = row.getValue(columnId);
-  const _svrs = data.reduce((o: string, r: any) => (o += `|${r.name}`), "");
-  return _svrs.toLowerCase().includes(filterValue.toLowerCase());
-};
-
-export const NumberFilter = ({ column }: { column: Column<any, any> }) => {
+export const NumberFilter = <TData,>({ column }: { column: Column<TData, unknown> }) => {
+  const { t } = useTranslation();
   const columnFilterValue = column.getFilterValue();
   const fromToNumber = columnFilterValue as [string, string];
 
@@ -27,17 +19,17 @@ export const NumberFilter = ({ column }: { column: Column<any, any> }) => {
           onChange={(e) =>
             column.setFilterValue((old: [number, number]) => [e.target.value, old?.[1]])
           }
-          placeholder={`Min`}
+          placeholder={t("Min")}
           className="form-control"
         />
-        <p className="text-center">to</p>
+        <p className="text-center">{t("to")}</p>
         <input
           type="number"
           value={fromToNumber?.[1] ?? ""}
           onChange={(e) =>
             column.setFilterValue((old: [number, number]) => [old?.[0], e.target.value])
           }
-          placeholder={`Max`}
+          placeholder={t("Max")}
           className="form-control"
         />
         <Button
@@ -46,7 +38,7 @@ export const NumberFilter = ({ column }: { column: Column<any, any> }) => {
           className="w-100 mt-2"
           onClick={() => document.body.click()}
         >
-          Close
+          {t("Close")}
         </Button>
       </div>
     </Popover>
@@ -65,14 +57,14 @@ export const NumberFilter = ({ column }: { column: Column<any, any> }) => {
             className={Styles.searchInput}
             readOnly={true}
             type="text"
-            placeholder="Set Range"
+            placeholder={t("Set Range")}
             value={
               typeof fromToNumber?.[0] != "undefined" || typeof fromToNumber?.[1] != "undefined"
                 ? `${
                     typeof fromToNumber?.[0] === "undefined" || fromToNumber?.[0] === ""
                       ? "-∞"
                       : fromToNumber?.[0].toLocaleString()
-                  }${" to "}${
+                  }${` ${t("to")} `}${
                     typeof fromToNumber?.[1] === "undefined" || fromToNumber?.[1] === ""
                       ? "∞"
                       : fromToNumber?.[1].toLocaleString()
@@ -111,14 +103,15 @@ export const NumberFilter = ({ column }: { column: Column<any, any> }) => {
   );
 };
 
-export const BoolFilter = ({ column }: { column: Column<any, any> }) => {
+export const BoolFilter = <TData,>({ column }: { column: Column<TData, unknown> }) => {
+  const { t } = useTranslation();
   const passFail = column.getFilterValue();
 
   const popoverBool = (
     <Popover id="popover-positioned-top">
       <div className={`${Styles.radioWrapper} p-2`}>
         <Form.Check
-          label="True"
+          label={t("True")}
           name="group1"
           type="radio"
           id="radio-true"
@@ -127,7 +120,7 @@ export const BoolFilter = ({ column }: { column: Column<any, any> }) => {
           }}
         />
         <Form.Check
-          label="False"
+          label={t("False")}
           name="group1"
           type="radio"
           id="radio-false"
@@ -141,7 +134,7 @@ export const BoolFilter = ({ column }: { column: Column<any, any> }) => {
           className="w-100"
           onClick={() => document.body.click()}
         >
-          Close
+          {t("Close")}
         </Button>
       </div>
     </Popover>
@@ -160,8 +153,8 @@ export const BoolFilter = ({ column }: { column: Column<any, any> }) => {
             className={Styles.searchInput}
             readOnly={true}
             type="text"
-            placeholder="Filter"
-            value={typeof passFail === "undefined" ? undefined : passFail ? "True" : "False"}
+            placeholder={t("Filter")}
+            value={typeof passFail === "undefined" ? undefined : passFail ? t("True") : t("False")}
           />
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -194,7 +187,8 @@ export const BoolFilter = ({ column }: { column: Column<any, any> }) => {
   );
 };
 
-export const TextFilter = ({ column }: { column: Column<any, any> }) => {
+export const TextFilter = <TData,>({ column }: { column: Column<TData, unknown> }) => {
+  const { t } = useTranslation();
   return (
     <form
       onReset={() => {
@@ -205,7 +199,7 @@ export const TextFilter = ({ column }: { column: Column<any, any> }) => {
         <Form.Control
           className={Styles.searchInput}
           type="text"
-          placeholder="Search"
+          placeholder={t("Search")}
           onChange={(event) => {
             column.setFilterValue(event.target.value ? event.target.value : "");
           }}
@@ -244,14 +238,15 @@ export const TextFilter = ({ column }: { column: Column<any, any> }) => {
 // function setSearchItems(allItems: any) {
 //   return allItems;
 // }
-export const SelectFilter = ({ column }: { column: Column<any, any> }) => {
+export const SelectFilter = <TData,>({ column }: { column: Column<TData, unknown> }) => {
+  const { t } = useTranslation();
   const sortedUniqueValues = Array.from(column.getFacetedUniqueValues().keys()).sort();
   const currentFilterValue = column.getFilterValue() as string;
   const isObjectorHTML =
     isHTML(sortedUniqueValues?.[0]) || typeof sortedUniqueValues?.[0] === "object";
 
-  const selectOptions = sortedUniqueValues.reduce(
-    (previousValue: Array<any>, currentValue: any) => {
+  const selectOptions = (sortedUniqueValues as string[]).reduce(
+    (previousValue: { value: string; label: string }[], currentValue) => {
       if (typeof currentValue != "undefined") {
         if (!isObjectorHTML) {
           if (
@@ -277,7 +272,7 @@ export const SelectFilter = ({ column }: { column: Column<any, any> }) => {
           <Dropdown.Menu className={Styles.dropDown}>
             <>
               {selectOptions.length > 0 ? (
-                selectOptions.map((item: any) => {
+                selectOptions.map((item) => {
                   if (item?.value) {
                     // const gaps = item?.value.split(" ").length;
                     // const cammelCase =
@@ -298,7 +293,7 @@ export const SelectFilter = ({ column }: { column: Column<any, any> }) => {
                   }
                 })
               ) : (
-                <Dropdown.Item disabled>Start typing to search.</Dropdown.Item>
+                <Dropdown.Item disabled>{t("Start typing to search.")}</Dropdown.Item>
               )}
             </>
           </Dropdown.Menu>
@@ -315,7 +310,7 @@ export const SelectFilter = ({ column }: { column: Column<any, any> }) => {
           <Form.Control
             className={Styles.searchInput}
             type="text"
-            placeholder="Search"
+            placeholder={t("Search")}
             value={typeof currentFilterValue === "undefined" ? undefined : currentFilterValue}
             onChange={(event) => {
               column.setFilterValue(event.target.value ? event.target.value : "");
@@ -353,8 +348,14 @@ export const SelectFilter = ({ column }: { column: Column<any, any> }) => {
   );
 };
 
-export const Filter = ({ column, table }: { column: Column<any, any>; table: ReactTable<any> }) => {
-  const firstValue: any = table.getPreFilteredRowModel().flatRows[0]?.getValue(column.id);
+export const Filter = <TData,>({
+  column,
+  table,
+}: {
+  column: Column<TData, unknown>;
+  table: ReactTable<TData>;
+}) => {
+  const firstValue: unknown = table.getPreFilteredRowModel().flatRows[0]?.getValue(column.id);
   if (typeof firstValue === "number") {
     return <NumberFilter {...{ column }} />;
   } else if (typeof firstValue === "boolean") {
@@ -362,12 +363,16 @@ export const Filter = ({ column, table }: { column: Column<any, any>; table: Rea
   } else if (typeof firstValue === "object") {
     return <TextFilter {...{ column }} />;
   } else {
-    if (isDate(firstValue)) {
-      // TODO maybe add a date range selecterer for now nothing.
-      return <></>;
-    } else {
-      return <SelectFilter {...{ column }} />;
-    }
+    // Used to infer a date column here via Date.parse() on the first row's
+    // value and render nothing for it (no date-range filter was ever
+    // implemented) - but Date.parse() is permissive enough to accept plenty
+    // of ordinary text as a valid date (e.g. EVE item names like "Inherent
+    // Implants 'Squire' Power Grid Management EG-602"), which made the
+    // filter vanish for arbitrary text columns depending on browser and
+    // which row happened to load first (#308). Falling through to
+    // SelectFilter for every non-number/boolean/object column, date-like or
+    // not, is strictly better than silently disappearing.
+    return <SelectFilter {...{ column }} />;
   }
 };
 

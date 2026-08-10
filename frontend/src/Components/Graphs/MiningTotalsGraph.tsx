@@ -1,7 +1,9 @@
 // install (please try to align the version of installed @nivo packages)
 // yarn add @nivo/bar
+import { useTranslation } from "react-i18next";
 import { abbreviateNumber, getCSSVariable } from "./GraphHelpers";
 import { ResponsiveBarCanvas } from "@nivo/bar";
+import { MiningTotalsDatum } from "./MiningGraphTypes";
 
 // make sure parent container have a defined height when using
 // responsive component, otherwise height will be 0 and
@@ -9,7 +11,16 @@ import { ResponsiveBarCanvas } from "@nivo/bar";
 // website examples showcase many properties,
 // you'll often use just a few of them.
 
-export const MiningTotalsGraph = ({ data, ores, dataType }: any) => {
+export const MiningTotalsGraph = ({
+  data,
+  ores,
+  dataType,
+}: {
+  data: MiningTotalsDatum[];
+  ores: string[];
+  dataType: string;
+}) => {
+  const { t } = useTranslation();
   const bg = getCSSVariable("--bs-body-bg");
   const txt = getCSSVariable("--bs-body-color");
   const bdr = getCSSVariable("--bs-light-border-subtle");
@@ -23,12 +34,9 @@ export const MiningTotalsGraph = ({ data, ores, dataType }: any) => {
       margin={{ top: 10, right: 0, bottom: 50, left: 80 }}
       pixelRatio={2}
       innerPadding={0}
-      minValue="auto"
-      maxValue="auto"
       groupMode="stacked"
       layout="vertical"
-      reverse={false}
-      valueScale={{ type: "linear" }}
+      valueScale={{ type: "linear", min: "auto", max: "auto", reverse: false }}
       indexScale={{ type: "band", round: true }}
       colors={{ scheme: "spectral" }}
       colorBy="id"
@@ -43,7 +51,7 @@ export const MiningTotalsGraph = ({ data, ores, dataType }: any) => {
         // background: "#222",
         tickSize: 5,
         tickPadding: 3,
-        legend: "Ore",
+        legend: t("Ore"),
         legendPosition: "middle",
         legendOffset: 35,
       }}
@@ -52,7 +60,7 @@ export const MiningTotalsGraph = ({ data, ores, dataType }: any) => {
         tickPadding: 5,
         tickRotation: 0,
         format: (tick) => `${abbreviateNumber(tick)}`,
-        legend: `Total ${dataType}`,
+        legend: t("Total {{dataType}}", { dataType }),
         legendPosition: "middle",
         legendOffset: -70,
       }}

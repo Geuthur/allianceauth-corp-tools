@@ -19,7 +19,7 @@ from esi.models import Token
 from ... import app_settings
 from ...models import CharacterAudit, CorptoolsConfiguration
 from ..locations import update_all_locations
-from ..utils import enqueue_next_task
+from ..utils import _needs_update, enqueue_next_task
 from .assets import update_char_assets
 from .clones import update_char_clones
 from .misc import (
@@ -41,6 +41,12 @@ from .social import (
     update_char_mail,
     update_char_notifications,
 )
+from .structures import (
+    update_char_mercenary_dens,
+    update_char_mercenary_tactical_operations,
+    update_mercenary_dens_for_den_holders,
+    update_mercenary_tactical_operations_for_den_holders,
+)
 from .wallet import (  # noqa: F401
     update_char_contract_items,
     update_char_contracts,
@@ -52,11 +58,6 @@ from .wallet import (  # noqa: F401
 )
 
 logger = get_extension_logger(__name__)
-
-
-def _needs_update(last_update, skip_date, force_refresh, min_date):
-    """Return True if a character update field is stale or a force refresh was requested."""
-    return (last_update or min_date) <= skip_date or force_refresh
 
 
 @shared_task(name="corptools.tasks.update_all_characters")
@@ -81,6 +82,12 @@ def update_subset_of_characters(self, subset=48, min_runs=15, force=False):
             kwargs={"force_refresh": force}
         )
     process_corp_histories.apply_async(priority=6)
+    update_mercenary_dens_for_den_holders.apply_async(
+        priority=6, kwargs={"force_refresh": force}
+    )
+    update_mercenary_tactical_operations_for_den_holders.apply_async(
+        priority=6, kwargs={"force_refresh": force}
+    )
     return f"Queued {len(characters)} Character Updates"
 
 
@@ -191,6 +198,18 @@ def update_character(self, char_id, force_refresh=False, now=False):
                 character.character.character_id, force_refresh=force_refresh
             ))
 
+    if app_settings.CT_CHAR_STRUCTURES_MODULE and not ct_conf.disable_update_mercenary_dens:
+        if _needs_update(character.get_update_time("mercenary_dens"), skip_date, force_refresh, min_date):
+            que.append(update_char_mercenary_dens.si(
+                character.character.character_id, force_refresh=force_refresh
+            ))
+
+    if app_settings.CT_CHAR_STRUCTURES_MODULE and not ct_conf.disable_update_mercenary_tactical_operations:
+        if _needs_update(character.get_update_time("mercenary_tactical_operations"), skip_date, force_refresh, min_date):
+            que.append(update_char_mercenary_tactical_operations.si(
+                character.character.character_id, force_refresh=force_refresh
+            ))
+
     if app_settings.CT_CHAR_CONTACTS_MODULE and not ct_conf.disable_update_contacts:
         if _needs_update(character.get_update_time("contacts"), skip_date, force_refresh, min_date):
             que.append(update_char_contacts.si(
@@ -230,9 +249,10 @@ def update_character(self, char_id, force_refresh=False, now=False):
         ))
 
     if app_settings.CT_CHAR_MAIL_MODULE and not ct_conf.disable_update_mails:
-        que.append(update_char_mail.si(
-            character.character.character_id, force_refresh=force_refresh
-        ))
+        if _needs_update(character.get_update_time("mails"), skip_date, force_refresh, min_date):
+            que.append(update_char_mail.si(
+                character.character.character_id, force_refresh=force_refresh
+            ))
 
     if app_settings.CT_CHAR_LOYALTYPOINTS_MODULE and not ct_conf.disable_update_loyaltypoints:
         que.append(update_char_loyaltypoints.si(

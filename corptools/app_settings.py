@@ -83,6 +83,12 @@ CT_CHAR_ACTIVE_IGNORE_LOYALTYPOINTS_MODULE = getattr(
 CT_CHAR_ACTIVE_IGNORE_MINING_MODULE = getattr(
     settings, 'CT_CHAR_ACTIVE_IGNORE_MINING_MODULE', True)
 
+# New scopes so existing tokens will fail until re-auth - ignore by default.
+CT_CHAR_ACTIVE_IGNORE_MERCENARY_DENS_MODULE = getattr(
+    settings, 'CT_CHAR_ACTIVE_IGNORE_MERCENARY_DENS_MODULE', True)
+CT_CHAR_ACTIVE_IGNORE_MERCENARY_TACTICAL_OPERATIONS_MODULE = getattr(
+    settings, 'CT_CHAR_ACTIVE_IGNORE_MERCENARY_TACTICAL_OPERATIONS_MODULE', True)
+
 
 def get_character_scopes():
     _scopes = [
@@ -222,6 +228,7 @@ def get_character_scopes():
     if CT_CHAR_STRUCTURES_MODULE:
         _scopes += [
             'esi-structures.read_character.v1',
+            'esi-activities.read_character.v1',
         ]
 
     if CT_CHAR_ACL_MODULE:
@@ -278,6 +285,12 @@ def get_character_update_attributes():
 
     if CT_CHAR_CLONES_MODULE:
         _attribs += [("Clones", 'clones')]
+
+    if CT_CHAR_STRUCTURES_MODULE:
+        _attribs += [
+            ("Mercenary Dens", 'mercenary_dens'),
+            ("Mercenary Tactical Operations", 'mercenary_tactical_operations'),
+        ]
 
     if CT_CHAR_MAIL_MODULE:
         _attribs += [("Mail", 'mails')]

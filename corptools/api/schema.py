@@ -124,6 +124,29 @@ class CharacterClones(Schema):
     last_clone_jump: Optional[datetime] = None
 
 
+class CharacterMercenaryDen(Schema):
+    character: Character
+    den_id: int
+    planet: EveName
+    type: EveName
+    state: str
+    development_amount: int
+    development_level: str
+    anarchy_amount: int
+    anarchy_level: str
+    infomorph_amount: int
+    reinforcement_end: Optional[datetime] = None
+
+
+class CharacterMercenaryTacticalOperation(Schema):
+    character: Character
+    operation_id: str
+    mercenary_den_id: int
+    dungeon_type_id: int
+    state: str
+    expires: Optional[datetime] = None
+
+
 class Skill(Schema):
     group: str
     skill: str
@@ -246,7 +269,7 @@ class CharacterContract(Schema):
     assignee: Optional[str] = None
     issuer: Optional[str] = None
 
-    issuer_corporation_id: Optional[str] = None
+    issuer_corporation: Optional[str] = None
 
     days_to_complete: int
     collateral: float

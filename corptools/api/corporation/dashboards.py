@@ -42,6 +42,7 @@ class DashboardApiEndpoints:
                 | request.user.has_perm('corptools.alliance_corp_manager')
                 | request.user.has_perm('corptools.state_corp_manager')
                 | request.user.has_perm('corptools.global_corp_manager')
+                | request.user.has_perm('corptools.show_if_director')
                 | request.user.has_perm('corptools.holding_corp_structures')
             )
 
@@ -85,7 +86,7 @@ class DashboardApiEndpoints:
                     output[to_sys]["end"] = {
                         "system_name": s.system_name.name,
                         "system_id": s.system_name_id,
-                        "ozone": levels.get(s.structure_id),
+                        "ozone": levels.get(s.structure_id) or 0,
                         "known": True,
                         "active": active,
                         "expires": days,
@@ -96,7 +97,7 @@ class DashboardApiEndpoints:
                     output[from_sys]["start"] = {
                         "system_name": s.system_name.name,
                         "system_id": s.system_name_id,
-                        "ozone": levels.get(s.structure_id),
+                        "ozone": levels.get(s.structure_id) or 0,
                         "known": True,
                         "active": active,
                         "expires": days,
@@ -188,6 +189,7 @@ class DashboardApiEndpoints:
                 | request.user.has_perm('corptools.alliance_corp_manager')
                 | request.user.has_perm('corptools.state_corp_manager')
                 | request.user.has_perm('corptools.global_corp_manager')
+                | request.user.has_perm('corptools.show_if_director')
             )
 
             if not perms:
@@ -275,6 +277,7 @@ class DashboardApiEndpoints:
             | request.user.has_perm('corptools.alliance_corp_manager')
             | request.user.has_perm('corptools.state_corp_manager')
             | request.user.has_perm('corptools.global_corp_manager')
+            | request.user.has_perm('corptools.show_if_director')
             | request.user.has_perm('corptools.holding_corp_structures')
         )
 

@@ -21,7 +21,9 @@ from esi.models import Token
 # AA Example App
 from corptools.app_settings import CT_DB_BULK_CREATE_BATCH_SIZE
 from corptools.task_helpers.update_tasks import (
-    fetch_location_name,
+    SOLAR_SYSTEM_ID_MAX,
+    SOLAR_SYSTEM_ID_MIN,
+    resolve_location,
 )
 
 from .. import providers
@@ -33,6 +35,8 @@ from ..models import (
     CharacterIndustryJob,
     CharacterLocation,
     CharacterMarketOrder,
+    CharacterMercenaryDen,
+    CharacterMercenaryTacticalOperation,
     CharacterMiningLedger,
     CharacterRoles,
     CharacterTitle,
@@ -117,7 +121,7 @@ def update_character_location(character_id, force_refresh=False):
         else:
             loc_id = location.solar_system_id
 
-        _loc = fetch_location_name(loc_id, "solar_system", character_id)
+        _loc = resolve_location(loc_id, character_id)
 
         if _loc:
             _loc.save()
@@ -188,6 +192,8 @@ def update_character_location(character_id, force_refresh=False):
             if online_data.logins:
                 audit_char.total_logins = online_data.logins
 
+            audit_char.set_update_time("login")
+
             logger.debug(
                 f"CT_TIME: {time.perf_counter() - _st} update_character_location_last_online {character_id}"
             )
@@ -196,6 +202,7 @@ def update_character_location(character_id, force_refresh=False):
         logger.info(
             f"CT: No New online data for: {audit_char.character.character_name}"
         )
+        audit_char.set_update_time("login")
 
     audit_char.set_update_time("location")
     audit_char.save()
@@ -269,6 +276,10 @@ def update_character_skill_list(character_id, force_refresh=False):
     if not token:
         return "No Tokens"
     try:
+        _sf = providers.esi_openapi.client.Skills
+        _fn = _sf.GetCharactersCharacterIdSkills if hasattr(
+            _sf, "GetCharactersCharacterIdSkills") else _sf.GetCharactersSkills
+
         skills = providers.esi_openapi.client.Skills.GetCharactersCharacterIdSkills(
             character_id=character_id,
             token=token
@@ -284,7 +295,7 @@ def update_character_skill_list(character_id, force_refresh=False):
         SkillTotals.objects.update_or_create(
             character=audit_char,
             defaults={
-                'total_sp': skills.total_sp,
+                'total_sp': skills.total_sp if hasattr(skills, "total_sp") else skills.total_sp_used,
                 'unallocated_sp': skills.unallocated_sp if skills.unallocated_sp else 0
             }
         )
@@ -340,7 +351,10 @@ def update_character_skill_queue(character_id, force_refresh=False):
     if not token:
         return "No Tokens"
     try:
-        queue = providers.esi_openapi.client.Skills.GetCharactersCharacterIdSkillqueue(
+        _sf = providers.esi_openapi.client.Skills
+        _fn = _sf.GetCharactersCharacterIdSkillqueue if hasattr(
+            _sf, "GetCharactersCharacterIdSkillqueue") else _sf.GetCharactersSkillqueue
+        queue = _fn(
             character_id=character_id,
             token=token
         ).result(
@@ -471,7 +485,8 @@ def update_character_assets(character_id, force_refresh=False):
             logger.error(e)
         try:
             # Enrich blueprint assets with ME/TE/Runs!
-            update_character_blueprints(character_id, force_refresh=force_refresh)
+            update_character_blueprints(
+                character_id, force_refresh=force_refresh)
         except Exception as e:
             logger.error(e)
 
@@ -590,8 +605,8 @@ def update_character_blueprints(character_id, force_refresh=False):
 
 
 def update_den_locations(character_id, force_refresh=False):
-    max_location_id = 35000000
-    min_location_id = 30000000
+    max_location_id = SOLAR_SYSTEM_ID_MAX
+    min_location_id = SOLAR_SYSTEM_ID_MIN
 
     parents = CharacterAsset.objects.filter(
         character__character__character_id=character_id,
@@ -602,7 +617,7 @@ def update_den_locations(character_id, force_refresh=False):
     )
     for parent in parents:
         distance = Planet.objects.filter(
-            system=parent.location_name.system
+            solar_system=parent.location_name.system
         ).annotate(
             distance=Sqrt(
                 Power(
@@ -640,8 +655,8 @@ def update_asset_locations(character_id, force_refresh=False):
     ]
 
     # These must be in space
-    max_location_id = 35000000
-    min_location_id = 30000000
+    max_location_id = SOLAR_SYSTEM_ID_MAX
+    min_location_id = SOLAR_SYSTEM_ID_MIN
 
     assets = CharacterAsset.objects.filter(
         character=audit_char,
@@ -662,7 +677,7 @@ def update_asset_locations(character_id, force_refresh=False):
     locations = []
 
     for ids in chunks(assets, 900):
-        locations = providers.esi_openapi.client.Assets.PostCharactersCharacterIdAssetsLocations(
+        locations += providers.esi_openapi.client.Assets.PostCharactersCharacterIdAssetsLocations(
             character_id=audit_char.character.character_id,
             body=list(ids.values_list("item_id", flat=True)),
             token=_token
@@ -1074,19 +1089,38 @@ def update_character_clones(character_id, force_refresh=False):
     if not token:
         return "No Tokens"
 
+    # The active clone's implants can change (e.g. plugging in a new implant)
+    # independently of the jump clone listing (locations, home station), and this
+    # call never 304s (use_etag=False), so it's fetched and applied on its own
+    # rather than inside the jump-clone try block below.
+    active_clone = providers.esi_openapi.client.Clones.GetCharactersCharacterIdImplants(
+        character_id=character_id,
+        token=token
+    ).result(
+        use_etag=False,
+        store_cache=False
+    )
+
+    active_jumpclone, _ = JumpClone.objects.update_or_create(
+        character=audit_char,
+        jump_clone_id=0,
+        defaults={"name": "Active Clone"}
+    )
+
+    Implant.objects.filter(clone=active_jumpclone).delete()
+    Implant.objects.bulk_create(
+        [
+            Implant(clone=active_jumpclone, type_name_id=implant)
+            for implant in active_clone
+        ],
+        batch_size=CT_DB_BULK_CREATE_BATCH_SIZE
+    )
+
     try:
         jump_clones = providers.esi_openapi.client.Clones.GetCharactersCharacterIdClones(
             character_id=character_id,
             token=token
         ).result(
-            store_cache=False
-        )
-
-        active_clone = providers.esi_openapi.client.Clones.GetCharactersCharacterIdImplants(
-            character_id=character_id,
-            token=token
-        ).result(
-            use_etag=False,
             store_cache=False
         )
 
@@ -1112,10 +1146,12 @@ def update_character_clones(character_id, force_refresh=False):
             }
         )
 
-        JumpClone.objects.filter(character=audit_char).delete()  # remove all
+        # remove all but the active clone row, which is managed separately above
+        JumpClone.objects.filter(
+            character=audit_char
+        ).exclude(jump_clone_id=0).delete()
 
         implants = []
-        type_ids = []
 
         for clone in jump_clones.jump_clones:
             _jumpclone = JumpClone(
@@ -1131,30 +1167,12 @@ def update_character_clones(character_id, force_refresh=False):
             _jumpclone.save()
 
             for implant in clone.implants:
-                if implant not in type_ids:
-                    type_ids.append(implant)
                 implants.append(
                     Implant(
                         clone=_jumpclone,
                         type_name_id=implant
                     )
                 )
-
-        _jumpclone = JumpClone.objects.create(
-            character=audit_char,
-            jump_clone_id=0,
-            name="Active Clone"
-        )
-
-        for implant in active_clone:
-            if implant not in type_ids:
-                type_ids.append(implant)
-            implants.append(
-                Implant(
-                    clone=_jumpclone,
-                    type_name_id=implant,
-                )
-            )
 
         Implant.objects.bulk_create(
             implants, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
@@ -1168,6 +1186,163 @@ def update_character_clones(character_id, force_refresh=False):
     audit_char.is_active()
 
     return f"CT: Finished clones for: {audit_char.character.character_name}"
+
+
+def update_character_mercenary_dens(character_id, force_refresh=False):
+    audit_char = CharacterAudit.objects.get(
+        character__character_id=character_id)
+    logger.debug("Updating Mercenary Dens for: {}".format(
+        audit_char.character.character_name))
+
+    req_scopes = ['esi-structures.read_character.v1']
+
+    token = get_token(character_id, req_scopes)
+
+    if not token:
+        return "No Tokens"
+
+    try:
+        den_listing = providers.esi_openapi.client.Structures.GetCharactersStructuresMercenaryDensListing(
+            character_id=character_id,
+            token=token
+        ).result(
+            store_cache=False
+        )
+
+        den_ids = [den.id for den in (den_listing.mercenary_dens or [])]
+
+        CharacterMercenaryDen.objects.filter(
+            character=audit_char
+        ).exclude(
+            den_id__in=den_ids
+        ).delete()
+    except HTTPNotModified:
+        logger.info(
+            f"CT: Mercenary Den listing unchanged for: {audit_char.character.character_name}, "
+            "refreshing details for known dens"
+        )
+        den_ids = list(
+            CharacterMercenaryDen.objects.filter(
+                character=audit_char
+            ).values_list('den_id', flat=True)
+        )
+
+    for den_id in den_ids:
+        try:
+            den = providers.esi_openapi.client.Structures.GetCharactersStructuresMercenaryDensDetail(
+                character_id=character_id,
+                mercenary_den_id=den_id,
+                token=token
+            ).result(
+                store_cache=False
+            )
+        except HTTPNotModified:
+            logger.info(
+                f"CT: No new Mercenary Den detail data for {den_id} on: {audit_char.character.character_name}"
+            )
+            continue
+
+        reinforcement_end = None
+        if den.reinforcement_timer:
+            reinforcement_end = den.reinforcement_timer.end
+
+        CharacterMercenaryDen.objects.update_or_create(
+            character=audit_char,
+            den_id=den.id,
+            defaults={
+                'planet_id': den.skyhook.planet_id,
+                'planet_name_id': den.skyhook.planet_id,
+                'type_id': den.type_id,
+                'type_name_id': den.type_id,
+                'state': den.state.lower(),
+                'development_amount': den.evolution.development.amount,
+                'development_level': den.evolution.development.level.lower(),
+                'anarchy_amount': den.evolution.anarchy.amount,
+                'anarchy_level': den.evolution.anarchy.level.lower(),
+                'infomorph_amount': den.infomorphs.amount,
+                'reinforcement_end': reinforcement_end,
+                'skyhook_id': den.skyhook.id,
+                'skyhook_planet_id': den.skyhook.planet_id,
+                'skyhook_corporation_id': den.skyhook.corporation_id,
+            }
+        )
+
+    audit_char.set_update_time("mercenary_dens")
+    audit_char.save()
+
+    return f"CT: Finished mercenary dens for: {audit_char.character.character_name}"
+
+
+def update_character_mercenary_tactical_operations(character_id, force_refresh=False):
+    audit_char = CharacterAudit.objects.get(
+        character__character_id=character_id)
+    logger.debug("Updating Mercenary Tactical Operations for: {}".format(
+        audit_char.character.character_name))
+
+    req_scopes = ['esi-activities.read_character.v1']
+
+    token = get_token(character_id, req_scopes)
+
+    if not token:
+        return "No Tokens"
+
+    try:
+        op_listing = providers.esi_openapi.client.Activities.GetCharactersMercenaryTacticalOperationsListing(
+            character_id=character_id,
+            token=token
+        ).result(
+            store_cache=False
+        )
+
+        op_ids = [op.id for op in (op_listing.operations or [])]
+
+        CharacterMercenaryTacticalOperation.objects.filter(
+            character=audit_char
+        ).exclude(
+            operation_id__in=op_ids
+        ).delete()
+    except HTTPNotModified:
+        logger.info(
+            f"CT: Mercenary Tactical Operation listing unchanged for: {audit_char.character.character_name}, "
+            "refreshing details for known operations"
+        )
+        op_ids = list(
+            CharacterMercenaryTacticalOperation.objects.filter(
+                character=audit_char
+            ).values_list('operation_id', flat=True)
+        )
+
+    for op_id in op_ids:
+        try:
+            operation = providers.esi_openapi.client.Activities.GetCharactersMercenaryTacticalOperationsDetail(
+                character_id=character_id,
+                operation_id=op_id,
+                token=token
+            ).result(
+                store_cache=False
+            )
+        except HTTPNotModified:
+            logger.info(
+                f"CT: No new Mercenary Tactical Operation detail data for {op_id} "
+                f"on: {audit_char.character.character_name}"
+            )
+            continue
+
+        CharacterMercenaryTacticalOperation.objects.update_or_create(
+            character=audit_char,
+            operation_id=operation.id,
+            defaults={
+                'mercenary_den_id': operation.mercenary_den_id,
+                'dungeon_type_id': operation.dungeon_type_id,
+                'state': operation.state.lower(),
+                'expires': operation.expires,
+            }
+        )
+
+    audit_char.set_update_time("mercenary_tactical_operations")
+    audit_char.save()
+
+    return f"CT: Finished mercenary tactical operations for: {audit_char.character.character_name}"
 
 
 def update_character_loyaltypoints(character_id, force_refresh=False):
@@ -1578,6 +1753,21 @@ def update_character_mail_body(character_id, mail_message, force_refresh=False):
     return mail_message
 
 
+def _mail_sender_is_mailing_list(msg):
+    """A mail's `from` id can itself be a mailing list rather than a
+    character/corp/alliance, and ESI 404s ("Ensure all IDs are valid before
+    resolving.") if you try to resolve a mailing-list id as a name (#257).
+    ESI's mail schema has no from_type to check directly, but a
+    mailing-list sender's id reliably also shows up as a mailing_list-type
+    recipient on that same message, so that's used as the signal instead.
+    """
+    sender_id = getattr(msg, "from")
+    return any(
+        recip.recipient_type == "mailing_list" and recip.recipient_id == sender_id
+        for recip in msg.recipients
+    )
+
+
 def update_character_mail_headers(character_id, force_refresh=False):
     audit_char = CharacterAudit.objects.get(
         character__character_id=character_id)
@@ -1658,7 +1848,7 @@ def update_character_mail_headers(character_id, force_refresh=False):
 
         names_to_create = set()
         for msg in mail:
-            if getattr(msg, "from") not in _current_eve_ids:
+            if getattr(msg, "from") not in _current_eve_ids and not _mail_sender_is_mailing_list(msg):
                 names_to_create.add(getattr(msg, "from"))
 
             for recip in msg.recipients:
@@ -1677,53 +1867,57 @@ def update_character_mail_headers(character_id, force_refresh=False):
         failed_ids = set()
         stop = False
         for msg in mail:
-            if msg.mail_id in mail_id_set:
-                if not force_refresh:
-                    stop = True
-                    break
-                continue
+            already_known = msg.mail_id in mail_id_set
+            if already_known and not force_refresh:
+                stop = True
+                break
 
             id_k = int(str(audit_char.character.character_id) +
                        str(msg.mail_id))
-            if getattr(msg, "from") not in _current_eve_ids:
-                if getattr(msg, "from") not in failed_ids:
-                    try:
-                        EveName.objects.get_or_create_from_esi(
-                            getattr(msg, "from")
-                        )
-                        _current_eve_ids.add(getattr(msg, "from"))
-                    except Exception as e:
-                        logger.error(
-                            f"Error creating eve name for mail header: {e} {vars(msg)}")
-                        failed_ids.add(getattr(msg, "from"))
 
-            msg_obj = MailMessage(
-                character=audit_char,
-                id_key=id_k,
-                mail_id=msg.mail_id,
-                from_id=getattr(msg, "from"),
-                is_read=msg.is_read,
-                timestamp=msg.timestamp,
-                subject=msg.subject,
-                body=None
-            )
+            if not already_known:
+                if (
+                    getattr(msg, "from") not in _current_eve_ids
+                    and not _mail_sender_is_mailing_list(msg)
+                ):
+                    if getattr(msg, "from") not in failed_ids:
+                        try:
+                            EveName.objects.get_or_create_from_esi(
+                                getattr(msg, "from")
+                            )
+                            _current_eve_ids.add(getattr(msg, "from"))
+                        except Exception as e:
+                            logger.error(
+                                f"Error creating eve name for mail header: {e} {vars(msg)}")
+                            failed_ids.add(getattr(msg, "from"))
 
-            from_name_id = getattr(msg, "from")
-            if from_name_id in _current_eve_ids:
-                msg_obj.from_name_id = getattr(msg, "from")
+                msg_obj = MailMessage(
+                    character=audit_char,
+                    id_key=id_k,
+                    mail_id=msg.mail_id,
+                    from_id=getattr(msg, "from"),
+                    is_read=msg.is_read,
+                    timestamp=msg.timestamp,
+                    subject=msg.subject,
+                    body=None
+                )
 
-            messages.append(msg_obj)
+                from_name_id = getattr(msg, "from")
+                if from_name_id in _current_eve_ids:
+                    msg_obj.from_name_id = getattr(msg, "from")
+
+                messages.append(msg_obj)
 
             if msg.labels:
-                m_l_map[msg.mail_id] = msg.labels
+                m_l_map[id_k] = msg.labels
 
-            m_r_map[msg.mail_id] = [
+            m_r_map[id_k] = [
                 (r.recipient_id, r.recipient_type)
                 for r in msg.recipients
             ]
             last_id = msg.mail_id
 
-        msgs = MailMessage.objects.bulk_create(
+        MailMessage.objects.bulk_create(
             messages,
             batch_size=CT_DB_BULK_CREATE_BATCH_SIZE,
             ignore_conflicts=True
@@ -1731,42 +1925,40 @@ def update_character_mail_headers(character_id, force_refresh=False):
 
         LabelThroughModel = MailMessage.labels.through
         lms = []
-        for _msg in msgs:
-            if _msg.mail_id in m_l_map:
-                for label in m_l_map[_msg.mail_id]:
-                    if label in label_pk_map:
-                        lms.append(LabelThroughModel(
-                            mailmessage_id=_msg.id_key,
-                            maillabel_id=label_pk_map[label]
-                        ))
+        for id_k, msg_labels in m_l_map.items():
+            for label in msg_labels:
+                if label in label_pk_map:
+                    lms.append(LabelThroughModel(
+                        mailmessage_id=id_k,
+                        maillabel_id=label_pk_map[label]
+                    ))
 
         LabelThroughModel.objects.bulk_create(
             lms, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
         RecipThroughModel = MailMessage.recipients.through
         rms = []
-        for _msg in msgs:
-            if _msg.mail_id in m_r_map:
-                for recip, r_type in m_r_map[_msg.mail_id]:
-                    recip_name = None
-                    if r_type != "mailing_list":
-                        if recip not in _current_eve_ids:
-                            EveName.objects.get_or_create_from_esi(recip)
-                            _current_eve_ids.add(recip)
-                        recip_name = recip
-                    if recip not in _current_mail_rec or force_refresh:
-                        MailRecipient.objects.update_or_create(
-                            recipient_id=recip,
-                            defaults={
-                                "recipient_name_id": recip_name,
-                                "recipient_type": r_type
-                            }
-                        )
-                        if not force_refresh:
-                            _current_mail_rec.add(recip)
+        for id_k, recipients in m_r_map.items():
+            for recip, r_type in recipients:
+                recip_name = None
+                if r_type != "mailing_list":
+                    if recip not in _current_eve_ids:
+                        EveName.objects.get_or_create_from_esi(recip)
+                        _current_eve_ids.add(recip)
+                    recip_name = recip
+                if recip not in _current_mail_rec or force_refresh:
+                    MailRecipient.objects.update_or_create(
+                        recipient_id=recip,
+                        defaults={
+                            "recipient_name_id": recip_name,
+                            "recipient_type": r_type
+                        }
+                    )
+                    if not force_refresh:
+                        _current_mail_rec.add(recip)
 
-                    rms.append(RecipThroughModel(
-                        mailmessage_id=_msg.id_key, mailrecipient_id=recip))
+                rms.append(RecipThroughModel(
+                    mailmessage_id=id_k, mailrecipient_id=recip))
 
         RecipThroughModel.objects.bulk_create(
             rms, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
@@ -1904,6 +2096,11 @@ def update_character_titles(character_id, force_refresh=False):
     if not token:
         return False
 
+    # Titles are stored on CharacterRoles, but that row is only otherwise
+    # created by the separate roles update task - which may not have run yet
+    # (or ever, e.g. if roles are disabled) for this character.
+    role_model, _ = CharacterRoles.objects.get_or_create(character=audit_char)
+
     try:
         titles = providers.esi_openapi.client.Character.GetCharactersCharacterIdTitles(
             character_id=character_id,
@@ -1927,13 +2124,13 @@ def update_character_titles(character_id, force_refresh=False):
             )
 
             title_models.append(_title_item.pk)
-            audit_char.characterroles.titles.add(_title_item)
+            role_model.titles.add(_title_item)
 
         if len(title_models) > 0:
-            rem_tits = audit_char.characterroles.titles.all().exclude(pk__in=title_models)
-            audit_char.characterroles.titles.remove(*rem_tits)
+            rem_tits = role_model.titles.all().exclude(pk__in=title_models)
+            role_model.titles.remove(*rem_tits)
         else:
-            audit_char.characterroles.titles.clear()
+            role_model.titles.clear()
 
         logger.debug(
             f"CT_TIME: {time.perf_counter() - _st} update_character_titles {character_id}"
@@ -2022,11 +2219,14 @@ def update_character_contracts(character_id, force_refresh=False):
                     'date_accepted',
                     'date_completed',
                     'acceptor_id',
+                    'assignee_id',
                     'date_expired',
                     'status',
                     'assignee_name',
                     'acceptor_name',
+                    'issuer_corporation_id',
                     'issuer_corporation_name',
+                    'issuer_id',
                     'issuer_name'
                 ],
                 batch_size=CT_DB_BULK_CREATE_BATCH_SIZE,

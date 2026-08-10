@@ -12,9 +12,10 @@ import OverlayTrigger from "react-bootstrap/OverlayTrigger";
 import Tooltip from "react-bootstrap/Tooltip";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
+import { useEffect } from "react";
 
-function MyTooltip({ message }: { message: String }) {
+function MyTooltip({ message }: { message: string }) {
   return (
     <Tooltip id="character_tooltip" style={{ position: "fixed" }}>
       {message}
@@ -36,13 +37,15 @@ const CharHeader = () => {
     refetchOnWindowFocus: false,
   });
 
-  const bad_chars = data?.characters
-    ?.filter((char: any) => !char.active)
-    .map((char: any) => char.character.character_name);
+  const bad_chars =
+    data?.characters?.filter((char) => !char.active).map((char) => char.character.character_name) ??
+    [];
 
-  if (data?.main) {
-    document.title = `${data.main.character_name} - Audit`;
-  }
+  useEffect(() => {
+    if (data?.main) {
+      document.title = `${data.main.character_name} - Audit`;
+    }
+  }, [data?.main]);
 
   return (
     <Card>
@@ -54,21 +57,11 @@ const CharHeader = () => {
           size={64}
         />
         <h4 className="m-1 mx-3">{data?.main?.character_name}</h4>
-        <CorporationLogo
-          style={style}
-          className="m-1 mx-3"
-          corporation_id={data?.main?.corporation_id}
-          size={32}
-        />
+        <CorporationLogo style={style} corporation_id={data?.main?.corporation_id} size={32} />
         <h5 className="m-1 mx-3">{data?.main?.corporation_name}</h5>
         {data?.main?.alliance_id && (
           <>
-            <AllianceLogo
-              style={style}
-              className="m-1 mx-3"
-              alliance_id={data?.main?.alliance_id}
-              size={32}
-            />
+            <AllianceLogo style={style} alliance_id={data?.main?.alliance_id} size={32} />
             <h5 className="m-1 mx-3">{data?.main?.alliance_name}</h5>
           </>
         )}
