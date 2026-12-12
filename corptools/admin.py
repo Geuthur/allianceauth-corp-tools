@@ -465,7 +465,10 @@ class CharacterAgeFilterAdmin(admin.ModelAdmin):
 
 
 class rolesFilterAdmin(AutocompleteMediaMixin, admin.ModelAdmin):
-    autocomplete_fields = ["corps_filter", "alliances_filter"]
+    autocomplete_fields = ["corps_filter"]
+    # AA core EveAllianceInfoAdmin searches a non-field "ticker", which
+    # breaks alliance autocomplete, so use a plain picker instead.
+    filter_horizontal = ["alliances_filter"]
     list_display = ['__str__', 'has_director', 'has_accountant',
                     'has_station_manager', 'has_personnel_manager']
 
@@ -505,9 +508,34 @@ class UpdateSectionFilterAdmin(admin.ModelAdmin):
     list_display = ['__str__', 'sections', 'reversed_logic']
 
 
+class DirectorCorpAuditFilterForm(forms.ModelForm):
+    sections = forms.MultipleChoiceField(
+        choices=[(key, label)
+                 for label, key, _ in app_settings.get_corp_update_attributes()],
+        widget=forms.CheckboxSelectMultiple,
+        required=True,
+    )
+
+    class Meta:
+        model = models.DirectorCorpAuditFilter
+        fields = "__all__"
+
+
+class DirectorCorpAuditFilterAdmin(AutocompleteMediaMixin, admin.ModelAdmin):
+    form = DirectorCorpAuditFilterForm
+    autocomplete_fields = ["corps_filter"]
+    # AA core EveAllianceInfoAdmin searches a non-field "ticker", which
+    # breaks alliance autocomplete, so use a plain picker instead.
+    filter_horizontal = ["alliances_filter"]
+    list_display = ['__str__', 'sections', 'max_age_hours',
+                    'pass_if_no_director', 'reversed_logic']
+
+
 if apps.is_installed('securegroups'):
     admin.site.register(models.FullyLoadedFilter)
     admin.site.register(models.UpdateSectionFilter, UpdateSectionFilterAdmin)
+    admin.site.register(models.DirectorCorpAuditFilter,
+                        DirectorCorpAuditFilterAdmin)
     admin.site.register(models.TimeInCorpFilter, TimeInCorpFilterAdmin)
     admin.site.register(models.CharacterAgeFilter, CharacterAgeFilterAdmin)
     if app_settings.CT_CHAR_WALLET_MODULE:

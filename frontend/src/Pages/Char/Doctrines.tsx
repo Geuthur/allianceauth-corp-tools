@@ -27,7 +27,6 @@ const CharacterDoctrine = () => {
   const { data } = useQuery({
     queryKey: ["doctrines", characterID],
     queryFn: () => getAccountDoctrines(Number(characterID)),
-    refetchOnWindowFocus: false,
   });
 
   return (
@@ -168,7 +167,6 @@ const CharacterDoctrine = () => {
                       <>
                         {(Object.entries(char.doctrines) as Array<[string, DoctrineSkillReqs]>).map(
                           ([k, v]) => {
-                            console.log(k, v);
                             return (
                               (!hideFailures || Object.entries(v).length === 1) &&
                               Math.floor((v?._meta?.trained_sp / v?._meta?.total_sp) * 100) >=
